@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#191916">
+  <title>Export Check · Kenny Studio</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header><span>Kenny Studio</span><span>Production tools</span></header>
+  <main>
+    <div class="intro">
+      <h1>Export check<span>.</span></h1>
+      <p>Check a video against its delivery spec before you send it.</p>
+    </div>
+    <div class="workspace">
+      <aside aria-label="Export presets">
+        <label for="preset">Delivery preset</label>
+        <select id="preset"></select>
+        <p id="preset-summary"></p>
+        <details id="preset-editor">
+          <summary>Customize a preset</summary>
+          <form id="preset-form">
+            <label>Name <input name="name" required maxlength="60"></label>
+            <div class="fields">
+              <label>Resolution <input name="size" placeholder="480x854" pattern="[1-9][0-9]*[xX][1-9][0-9]*"></label>
+              <label>Aspect ratio <input name="aspect" placeholder="9:16" pattern="[1-9][0-9]*:[1-9][0-9]*"></label>
+              <label>Duration (s) <input name="duration" type="number" min="0.001" step="any"></label>
+              <label>Tolerance (s) <input name="tolerance" type="number" min="0" step="any" required></label>
+              <label>Frame rate <input name="fps" placeholder="24" inputmode="decimal" pattern="[0-9]+([./][0-9]+)?"></label>
+              <label>Codec <input name="codec" value="h264" required></label>
+            </div>
+            <label class="check"><input type="checkbox" name="require-audio"> Require audio track</label>
+            <button type="submit">Save preset</button>
+            <p id="preset-message" role="status"></p>
+          </form>
+        </details>
+      </aside>
+      <section aria-label="Video export results">
+        <div id="drop-zone" class="drop-zone">
+          <div class="drop-mark" aria-hidden="true">↓</div>
+          <h2>Drop videos here</h2>
+          <p>MP4, MOV, WebM, MKV and AVI · Up to 256 MiB each</p>
+          <button type="button" id="choose">Choose videos</button>
+          <input type="file" id="files" aria-label="Video files" accept="video/*,.mkv,.avi,.mov,.ts,.m2ts" multiple hidden>
+        </div>
+        <div class="results-heading">
+          <h2>Results</h2>
+          <button type="button" id="clear" class="text-button" hidden>Clear results</button>
+        </div>
+        <p id="check-status" role="status">Select a preset and add your exports.</p>
+        <ol id="results"></ol>
+      </section>
+    </div>
+    <footer>Files stay on this computer. Review picture and sound before delivery.</footer>
+  </main>
+</body>
+</html>

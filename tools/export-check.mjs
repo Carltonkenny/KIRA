@@ -1,7 +1,10 @@
-import { spawnSync } from 'node:child_process';
-import { statSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { parseArgs } from 'node:util';
+import { pathToFileURL } from 'node:url';
+import { parseArgs, promisify } from 'node:util';
+
+const run = promisify(execFile);
 
 const usage = `Usage: node tools/export-check.mjs [options] <video> [<video> ...]
 
@@ -32,7 +35,7 @@ function ratio(value) {
   return Number.isFinite(result) && result > 0 ? result : null;
 }
 
-function readSpec(values) {
+export function readSpec(values) {
   if (values.size !== undefined && !/^[1-9]\d*x[1-9]\d*$/i.test(values.size)) {
     throw new Error('--size must use WIDTHxHEIGHT.');
   }
@@ -43,30 +46,35 @@ function readSpec(values) {
   if (values.fps !== undefined && (!/^\d+(?:\.\d+|\/\d+)?$/.test(values.fps) || fps === null)) {
     throw new Error('--fps must be a positive number or fraction.');
   }
-  if (!values.codec.trim()) throw new Error('--codec must name a video codec.');
+  const codec = (values.codec ?? 'h264').trim().toLowerCase();
+  if (!codec) throw new Error('--codec must name a video codec.');
 
   return {
     size: values.size?.toLowerCase(),
     aspect: values.aspect,
     duration: values.duration === undefined ? null : number(values.duration, '--duration'),
-    tolerance: number(values.tolerance, '--tolerance', true),
-    codec: values.codec.toLowerCase(),
+    tolerance: number(values.tolerance ?? '0.10', '--tolerance', true),
+    codec,
     fps,
     requireAudio: values['require-audio'],
   };
 }
 
-function probe(file, binary) {
+async function probe(file, binary, formats) {
   const input = resolve(file);
-  if (!statSync(input).isFile()) throw new Error('Expected a local video file.');
-  const result = spawnSync(binary, [
-    '-v', 'error', '-protocol_whitelist', 'file', '-show_streams', '-show_format', '-of', 'json', '-i', input,
-  ], { encoding: 'utf8', timeout: 15000, windowsHide: true });
-
-  if (result.error?.code === 'ENOENT') throw new Error('ffprobe was not found. Add it to PATH or use --ffprobe.');
-  if (result.error) throw result.error;
-  if (result.status !== 0) throw new Error(result.stderr.trim() || 'ffprobe could not read this file.');
-  return JSON.parse(result.stdout);
+  if (!(await stat(input)).isFile()) throw new Error('Expected a local video file.');
+  try {
+    const { stdout } = await run(binary, [
+      '-v', 'error', '-protocol_whitelist', 'file',
+      ...(formats ? ['-format_whitelist', formats] : []),
+      '-show_streams', '-show_format', '-of', 'json', '-i', input,
+    ], { encoding: 'utf8', timeout: 15000, windowsHide: true });
+    return JSON.parse(stdout);
+  } catch (error) {
+    if (error.code === 'ENOENT') throw new Error('ffprobe was not found. Add it to PATH or use --ffprobe.');
+    if (error.killed) throw new Error('ffprobe did not finish within 15 seconds.');
+    throw new Error(error.stderr?.trim() || 'ffprobe could not read this file.');
+  }
 }
 
 function check(file, metadata, spec) {
@@ -107,7 +115,15 @@ function check(file, metadata, spec) {
   return { file, status: failures.length ? 'FAIL' : 'PASS', width, height, rotation, aspect, duration, fps, codec, audio, failures };
 }
 
-try {
+export async function inspectExport(file, binary, spec, displayName = file, formats) {
+  try {
+    return check(displayName, await probe(file, binary, formats), spec);
+  } catch (error) {
+    return { file: displayName, status: 'ERROR', error: error.message };
+  }
+}
+
+async function main() {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: {
     size: { type: 'string' }, aspect: { type: 'string' }, duration: { type: 'string' },
     tolerance: { type: 'string', default: '0.10' }, codec: { type: 'string', default: 'h264' },
@@ -119,13 +135,8 @@ try {
   } else {
     if (positionals.length === 0) throw new Error('Provide at least one local video file.');
     const spec = readSpec(values);
-    const results = positionals.map((file) => {
-      try {
-        return check(file, probe(file, values.ffprobe), spec);
-      } catch (error) {
-        return { file, status: 'ERROR', error: error.message };
-      }
-    });
+    const results = [];
+    for (const file of positionals) results.push(await inspectExport(file, values.ffprobe, spec));
     if (values.json) {
       console.log(JSON.stringify({ spec, results }, null, 2));
     } else {
@@ -142,7 +153,13 @@ try {
     }
     process.exitCode = Math.max(...results.map(({ status }) => ({ PASS: 0, FAIL: 1, ERROR: 2 })[status]));
   }
-} catch (error) {
-  console.error(`${error.message}\n\n${usage}`);
-  process.exitCode = 2;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    await main();
+  } catch (error) {
+    console.error(`${error.message}\n\n${usage}`);
+    process.exitCode = 2;
+  }
 }

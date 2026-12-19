@@ -4,6 +4,22 @@ Use this read-only checker before handing off an export. It reads the local file
 
 Requires Node.js 18+ and FFmpeg's `ffprobe`. Add `ffprobe` to your PATH or supply its executable path with `--ffprobe`.
 
+## Drag-and-drop checker
+
+From the KIRA repository root, run:
+
+```sh
+node tools/export-check-web.mjs
+```
+
+Open [Export Check](http://127.0.0.1:4815/), choose a delivery preset, and drop one or more exports. **Customize a preset** lets you change the spec and save it under a name. Custom presets and the last selection are saved in the current browser profile at this local address. Save under the same custom name to update its settings.
+
+- **Social preview · 15 s** checks for 480 × 854, nominal 9:16, H.264, 15 seconds, and an audio track.
+- **Vertical master · 1080p** checks for 1080 × 1920, 9:16, H.264, and an audio track.
+- **Silent animation · 1080p** checks for 1080 × 1920, 9:16, H.264, and 30 fps, with audio optional.
+
+The browser version accepts MP4, MOV, WebM, MKV, AVI, and MPEG-TS files up to 256 MiB each. The local server deletes its temporary copy after checking each video. For larger files, use the CLI. The web launcher also looks for a Windows WinGet FFmpeg install. Pass `--ffprobe "path/to/ffprobe"` to select a specific executable or `--port 4816` to use a different local port.
+
 ## Check a vertical preview
 
 From the KIRA repository root:
